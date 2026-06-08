@@ -1,6 +1,6 @@
 # Statistical Arbitrage: Automated Pairs Trading Signal Generator
 
-A quantitative trading pipeline that identifies mean-reversion opportunities between highly correlated assets using Statistical Arbitrage (Pairs Trading).
+A market-neutral pairs trading research pipeline that detects mispriced spreads between correlated stocks and generates actionable long/short signals based on rolling Z-score deviations.
 
 ![Pairs Trading Signals](pairs_trading_signals.png)
 
@@ -20,7 +20,7 @@ This script automatically calculates the historical hedge ratio, monitors the pr
    - When the Z-Score reverts to 0, we close the position for a profit.
 
 ## Why This Matters in 2026
-As broad market beta becomes harder to capture, "market-neutral" strategies like pairs trading are essential for modern portfolios. This strategy is theoretically immune to broad market crashes because we are simultaneously long and short the same sector.
+Pairs trading aims to reduce directional market risk by focusing on relative mispricing between two correlated assets.
 
 ## How to Run Locally
 1. Clone this repository: `git clone <repo_url>`
@@ -31,4 +31,5 @@ As broad market beta becomes harder to capture, "market-neutral" strategies like
 ## Automation
 This pipeline runs automatically every Friday at 6:00 PM UTC via GitHub Actions, ensuring the trading signals are always based on the most recent market close data.
 
-*Disclaimer: This is an educational quantitative finance project and does not constitute financial advice.*
+## Disclaimer
+This is an educational quantitative finance project and does not constitute financial advice.*
