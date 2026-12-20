@@ -1,114 +1,159 @@
-import yfinance as yf
-import pandas as pd
-import numpy as np
+"""Research-only pairs spread and rolling Z-score signal scanner.
+
+Hedge ratios use lagged rolling data, not a look-ahead full-sample regression.
+The script does not prove cointegration, backtest returns, or place orders.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import math
+import re
+from datetime import date, timedelta
+from pathlib import Path
+
+import matplotlib
+matplotlib.use('Agg')
 import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
 
-# 1. Define the two stocks (The "Pair")
-TICKER_1 = "V"   # Visa
-TICKER_2 = "MA"  # Mastercard
+ROOT=Path(__file__).resolve().parent
+TICKER_1='V'
+TICKER_2='MA'
 
-def download_data():
-    """Download historical closing prices for both stocks"""
-    print(f"Downloading data for {TICKER_1} and {TICKER_2}...")
-    # Download separately to avoid yfinance multi-index column issues
-    df1 = yf.download(TICKER_1, start="2023-01-01", end="2026-06-01")['Close']
-    df2 = yf.download(TICKER_2, start="2023-01-01", end="2026-06-01")['Close']
-    
-    # Combine into one DataFrame and drop missing values
-    df = pd.concat([df1, df2], axis=1).dropna()
-    df.columns = [TICKER_1, TICKER_2]
-    return df
 
-def calculate_spread_and_signals(df):
-    """Calculate the price spread, Z-score, and trading signals"""
-    print("Calculating hedge ratio and spread...")
-    
-    # Use simple linear regression to find the hedge ratio
-    # This tells us how many shares of MA equal one share of V
-    hedge_ratio = np.polyfit(df[TICKER_2], df[TICKER_1], 1)[0]
-    
-    # Calculate the spread (Price of V minus Hedge Ratio * Price of MA)
-    df['Spread'] = df[TICKER_1] - (hedge_ratio * df[TICKER_2])
-    
-    # Calculate the rolling Z-Score (using a 30-day window)
-    # Z-score measures how many standard deviations the spread is from its mean
-    rolling_mean = df['Spread'].rolling(window=30).mean()
-    rolling_std = df['Spread'].rolling(window=30).std()
-    df['Z_Score'] = (df['Spread'] - rolling_mean) / rolling_std
-    
-    # Generate Trading Signals based on Z-Score
-    # If Z-Score > 2, Spread is too high -> Short V, Long MA
-    # If Z-Score < -2, Spread is too low -> Long V, Short MA
-    df['Signal'] = 0
-    df.loc[df['Z_Score'] > 2, 'Signal'] = -1  # Short signal
-    df.loc[df['Z_Score'] < -2, 'Signal'] = 1   # Long signal
-    
-    return df, hedge_ratio
+def clean_pair(frame: pd.DataFrame, ticker1: str, ticker2: str, min_rows: int = 121) -> pd.DataFrame:
+    if ticker1==ticker2:
+        raise ValueError('Pair tickers must be different')
+    if not {ticker1,ticker2}.issubset(frame):
+        raise ValueError('Pair closing-price columns are missing')
+    prices=frame[[ticker1,ticker2]].apply(pd.to_numeric,errors='coerce')
+    prices=prices.replace([np.inf,-np.inf],np.nan).dropna().sort_index()
+    if len(prices)<min_rows or (prices<=0).any().any():
+        raise ValueError(f'At least {min_rows} valid overlapping sessions with positive prices are needed')
+    if not prices.index.is_unique:
+        raise ValueError('Duplicate session dates')
+    return prices
 
-def plot_results(df, hedge_ratio):
-    """Generate a professional chart showing the prices, spread, and signals"""
-    print("Generating trading signal chart...")
-    
-    fig, axs = plt.subplots(3, 1, figsize=(12, 14), sharex=True)
-    
-    # Plot 1: Stock Prices
-    axs[0].plot(df.index, df[TICKER_1], label=TICKER_1, color='blue')
-    axs[0].plot(df.index, df[TICKER_2], label=TICKER_2, color='orange')
-    axs[0].set_title(f'Historical Prices: {TICKER_1} vs {TICKER_2}')
-    axs[0].set_ylabel('Price (USD)')
-    axs[0].legend()
-    axs[0].grid(True, alpha=0.3)
-    
-    # Plot 2: The Spread
-    axs[1].plot(df.index, df['Spread'], label='Price Spread', color='purple')
-    axs[1].set_title(f'Price Spread ({TICKER_1} - {hedge_ratio:.2f} * {TICKER_2})')
-    axs[1].set_ylabel('Spread Value')
-    axs[1].legend()
-    axs[1].grid(True, alpha=0.3)
-    
-    # Plot 3: Z-Score with Buy/Sell Signals
-    axs[2].plot(df.index, df['Z_Score'], label='Z-Score (30-day)', color='black')
-    axs[2].axhline(2, color='red', linestyle='--', label='Short Threshold (+2)')
-    axs[2].axhline(-2, color='green', linestyle='--', label='Long Threshold (-2)')
-    axs[2].axhline(0, color='gray', linestyle='-', alpha=0.5)
-    
-    # Mark the actual signals on the chart
-    buy_signals = df[df['Signal'] == 1]
-    sell_signals = df[df['Signal'] == -1]
-    axs[2].scatter(buy_signals.index, buy_signals['Z_Score'], marker='^', color='green', s=100, label='Buy Signal', zorder=5)
-    axs[2].scatter(sell_signals.index, sell_signals['Z_Score'], marker='v', color='red', s=100, label='Sell Signal', zorder=5)
-    
-    axs[2].set_title('Z-Score and Trading Signals')
-    axs[2].set_ylabel('Z-Score')
-    axs[2].set_xlabel('Date')
-    axs[2].legend()
-    axs[2].grid(True, alpha=0.3)
-    
-    plt.tight_layout()
-    plt.savefig('pairs_trading_signals.png', dpi=300, bbox_inches='tight')
-    print("Chart saved as 'pairs_trading_signals.png'")
 
-def main():
-    print("="*50)
-    print("PAIRS TRADING SIGNAL GENERATOR")
-    print("Statistical Arbitrage Strategy")
-    print("="*50)
-    
-    df = download_data()
-    df, hedge_ratio = calculate_spread_and_signals(df)
-    plot_results(df, hedge_ratio)
-    
-    # Print the most recent signal
-    latest_signal = df['Signal'].iloc[-1]
-    latest_z = df['Z_Score'].iloc[-1]
-    print(f"\nCurrent Z-Score: {latest_z:.2f}")
-    if latest_signal == 1:
-        print("CURRENT SIGNAL: LONG (Buy V, Sell MA)")
-    elif latest_signal == -1:
-        print("CURRENT SIGNAL: SHORT (Sell V, Buy MA)")
-    else:
-        print("CURRENT SIGNAL: NEUTRAL (Hold / Wait)")
-    print("="*50)
+def download_data(ticker1: str, ticker2: str, start: str, end: str) -> pd.DataFrame:
+    if ticker1==ticker2 or not all(re.fullmatch(r'[A-Za-z0-9^._=-]{1,14}',t) for t in (ticker1,ticker2)):
+        raise ValueError('Use two different valid ticker symbols')
+    if date.fromisoformat(start)>=date.fromisoformat(end):
+        raise ValueError('Start date must be before end date (exclusive)')
+    import yfinance as yf
+    rows=[]
+    for t in (ticker1,ticker2):
+        print(f'Downloading adjusted daily closes for {t}...')
+        frame=yf.Ticker(t).history(start=start,end=end,auto_adjust=True)
+        if frame.empty or 'Close' not in frame:
+            raise ValueError(f'Missing adjusted close history for {t}')
+        series=pd.to_numeric(frame['Close'],errors='coerce').rename(t)
+        series.index=pd.to_datetime(series.index).tz_localize(None).normalize()
+        rows.append(series)
+    return clean_pair(pd.concat(rows,axis=1,join='inner'),ticker1,ticker2)
 
-if __name__ == "__main__":
+
+def calculate_spread_and_signals(frame: pd.DataFrame, ticker1: str = TICKER_1, ticker2: str = TICKER_2,
+                                 beta_window: int = 90, z_window: int = 30, threshold: float = 2.0):
+    """Use data through *t-1* for the hedge regression and spread reference.
+
+    A signal at date t uses the closing price at t; it is only observable
+    after that close. The module does not simulate next-session execution.
+    """
+    if not (20<=beta_window<=1000 and 5<=z_window<=252):
+        raise ValueError('Hedge window must be 20–1000 and Z window 5–252')
+    if not (math.isfinite(threshold) and 0.1<=threshold<=10):
+        raise ValueError('Signal threshold must be finite and between 0.1 and 10')
+    result=clean_pair(frame,ticker1,ticker2,beta_window+z_window+3)
+    lagged=result[[ticker1,ticker2]].shift(1)
+    x=lagged[ticker2]
+    y=lagged[ticker1]
+    covariance=y.rolling(beta_window).cov(x)
+    xvar=x.rolling(beta_window).var()
+    beta=(covariance/xvar.where(xvar>1e-14)).replace([np.inf,-np.inf],np.nan)
+    intercept=y.rolling(beta_window).mean()-beta*x.rolling(beta_window).mean()
+    result['HedgeRatio']=beta
+    result['RegressionIntercept']=intercept
+    result['Spread']=result[ticker1]-beta*result[ticker2]-intercept
+    # Ex ante spread normalizer: only residuals observed before today.
+    normalizer=result['Spread'].shift(1)
+    center=normalizer.rolling(z_window).mean()
+    dispersion=normalizer.rolling(z_window).std()
+    result['Z_Score']=((result['Spread']-center)/dispersion.where(dispersion>1e-12))
+    result['Signal']=0
+    result.loc[result['Z_Score']>threshold,'Signal']=-1  # Short first ticker, long hedge of second
+    result.loc[result['Z_Score']<-threshold,'Signal']=1   # Long first ticker, short hedge of second
+    if result['Z_Score'].dropna().empty:
+        raise ValueError('Cannot estimate a valid Z-score from this sample; check price variance and date range')
+    return result,float(result['HedgeRatio'].dropna().iloc[-1])
+
+
+def plot_results(df: pd.DataFrame, hedge_ratio: float, ticker1: str = TICKER_1,
+                 ticker2: str = TICKER_2, threshold: float = 2.0,
+                 output: Path = ROOT/'pairs_trading_signals.png'):
+    fig,axes=plt.subplots(3,1,figsize=(12,11),sharex=True)
+    axes[0].plot(df.index,df[ticker1],label=ticker1)
+    axes[0].plot(df.index,df[ticker2],label=ticker2)
+    axes[0].set_ylabel('Adjusted price (USD)');axes[0].legend();axes[0].grid(alpha=.2)
+    axes[1].plot(df.index,df['Spread'],label='Rolling lagged OLS residual')
+    axes[1].set_ylabel('Spread (USD)');axes[1].legend();axes[1].grid(alpha=.2)
+    axes[2].plot(df.index,df['Z_Score'],label='Lagged-normalized spread Z-score')
+    for value,style,label in ((threshold,'--','Short spread threshold'),(-threshold,'--','Long spread threshold'),(0,':','Zero')):
+        axes[2].axhline(value,ls=style,lw=1,label=label)
+    for signal,marker,meaning in ((1,'^','Long spread'),(-1,'v','Short spread')):
+        sub=df[df['Signal']==signal]
+        if not sub.empty:axes[2].scatter(sub.index,sub['Z_Score'],marker=marker,s=25,label=meaning)
+    axes[2].set(xlabel='Session',ylabel='Z-score',title='Research signals (not executed trades)')
+    axes[2].legend(ncol=2);axes[2].grid(alpha=.2)
+    fig.suptitle(f'{ticker1} / {ticker2} rolling relative-price analysis\nLatest hedge ratio: {hedge_ratio:.3f}',fontsize=14)
+    fig.tight_layout();fig.savefig(output,dpi=180,bbox_inches='tight');plt.close(fig)
+
+
+def save_outputs(df: pd.DataFrame,beta: float,ticker1: str,ticker2: str,
+                 threshold: float,root: Path = ROOT):
+    cols=[ticker1,ticker2,'HedgeRatio','RegressionIntercept','Spread','Z_Score','Signal']
+    df[cols].rename_axis('Date').to_csv(root/'pairs_signal_history.csv',float_format='%.6f')
+    last=df.iloc[-1]
+    state={1:'LONG first / SHORT hedge',-1:'SHORT first / LONG hedge',0:'NEUTRAL'}[int(last['Signal'])]
+    with (root/'pairs_signal_summary.csv').open('w',newline='',encoding='utf-8') as fp:
+        wr=csv.writer(fp);wr.writerow(['Date','Ticker1','Ticker2','HedgeRatio','ZScore','Signal','Interpretation','Threshold'])
+        wr.writerow([df.index[-1].date().isoformat(),ticker1,ticker2,
+                     f'{beta:.6f}',f"{last['Z_Score']:.4f}",int(last['Signal']),state,threshold])
+    reports=root/'reports';reports.mkdir(exist_ok=True)
+    (reports/'pairs_summary.md').write_text(
+        f'# Pairs signal research | {ticker1} / {ticker2}\n\n'
+        f"**Latest session:** {df.index[-1].date()}. **Hedge ratio:** {beta:.3f}. "
+        f"**Z-score:** {last['Z_Score']:.2f}. **Signal:** {state}.\n\n"
+        '- The OLS hedge ratio and intercept at *t* are estimated from prior price sessions only.\n'
+        '- Spread normalization also uses prior observations (shifted rolling mean and standard deviation).\n'
+        '- Signals are observed at the closing price; any hypothetical execution would occur subsequently.\n'
+        '- **No Engle–Granger test, stationary-spread proof, transaction-cost simulation, or backtest is performed.**\n'
+        '- Correlation or a large Z-score alone does not establish tradable arbitrage.\n',encoding='utf-8')
+
+
+def main(argv=None):
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--ticker1',default=TICKER_1)
+    parser.add_argument('--ticker2',default=TICKER_2)
+    parser.add_argument('--start',default='2023-01-01')
+    parser.add_argument('--end',default=(date.today()+timedelta(days=1)).isoformat())
+    parser.add_argument('--beta-window',type=int,default=90)
+    parser.add_argument('--z-window',type=int,default=30)
+    parser.add_argument('--threshold',type=float,default=2.0)
+    args=parser.parse_args(argv)
+    try:
+        df=download_data(args.ticker1,args.ticker2,args.start,args.end)
+        df,beta=calculate_spread_and_signals(df,args.ticker1,args.ticker2,
+                                             args.beta_window,args.z_window,args.threshold)
+        plot_results(df,beta,args.ticker1,args.ticker2,args.threshold)
+        save_outputs(df,beta,args.ticker1,args.ticker2,args.threshold)
+    except (ValueError,KeyError) as exc:
+        parser.error(str(exc))
+    print(f"Pairs scan complete: {args.ticker1}/{args.ticker2}, latest Z={df['Z_Score'].iloc[-1]:.2f}, signal={int(df['Signal'].iloc[-1])}")
+    print('Outputs: pairs_signal_history.csv, pairs_signal_summary.csv, pairs_trading_signals.png')
+
+
+if __name__=='__main__':
     main()

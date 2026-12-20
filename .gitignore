@@ -1,0 +1,20 @@
+# Local GUI and interpreter files
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.DS_Store
+.env
+.env.*
+!.env.example
+
+# Python local cache and security-sensitive settings
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.env.*
+!.env.example
+
+# Generated per-run tables, keep visual snapshots if tracked
+reports/

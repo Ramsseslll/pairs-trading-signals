@@ -1,35 +1,61 @@
-# Statistical Arbitrage: Automated Pairs Trading Signal Generator
+# Pairs Trading | Lagged Rolling Spread Signals
 
-A market-neutral pairs trading research pipeline that detects mispriced spreads between correlated stocks and generates actionable long/short signals based on rolling Z-score deviations.
+Statistical mean-reversion research for two assets such as Visa and Mastercard, with lagged rolling hedge-ratio estimation and threshold signals.
 
-![Pairs Trading Signals](pairs_trading_signals.png)
+![Rolling spread-signal visualization (reference snapshot; regenerate locally).](pairs_trading_signals.png)
 
-## Overview
-In highly efficient markets (like the 2026 digital payments sector), finding two fundamentally linked companies (e.g., Visa and Mastercard) allows us to trade the *spread* between their prices rather than the directional movement of the market. 
+*Rolling spread-signal visualization (reference snapshot; regenerate locally).*
 
-This script automatically calculates the historical hedge ratio, monitors the price spread, and generates actionable Buy/Sell signals when the spread deviates significantly from its historical mean.
+## Quick start (GUI from terminal)
 
-## The Strategy (How it Works)
-1. **Cointegration:** We select two assets that move together over time.
-2. **Hedge Ratio:** We use linear regression to determine how many shares of Stock B are needed to hedge one share of Stock A.
-3. **The Spread:** We calculate the difference between Stock A and the hedged Stock B.
-4. **Z-Score:** We calculate a 30-day rolling Z-Score of the spread.
-5. **Signals:** 
-   - If the Z-Score > +2, the spread is unusually high. **Signal: Short Stock A, Long Stock B.**
-   - If the Z-Score < -2, the spread is unusually low. **Signal: Long Stock A, Short Stock B.**
-   - When the Z-Score reverts to 0, we close the position for a profit.
+Requires **Python 3.11+** and access to any external data/model assets used by the engine.
 
-## Why This Matters in 2026
-Pairs trading aims to reduce directional market risk by focusing on relative mispricing between two correlated assets.
+```bash
+python -m pip install -r requirements.txt -r requirements-gui.txt
+python gui_app.py
+```
 
-## How to Run Locally
-1. Clone this repository: `git clone <repo_url>`
-2. Install dependencies: `pip install -r requirements.txt`
-3. Run the script: `python pairs_trading_signals.py`
-4. View the generated `pairs_trading_signals.png` chart.
+> Run the install/GUI commands with the **virtual environment's interpreter**. On Windows PowerShell, use `.\.venv\Scripts\python.exe`; on macOS/Linux, use `.venv/bin/python`. Full instructions: [README_GUI.md](README_GUI.md).
+
+The browser dashboard runs **locally at `http://127.0.0.1:7860`**, shows calculation logs, charts, available tables and report downloads. It does not publish an application or place trades. Stop with `Ctrl+C`.
+
+## Engine — terminal-only
+
+```bash
+python pairs_trading_signals.py --ticker1 V --ticker2 MA
+```
+
+## Methodology
+
+A rolling OLS hedge ratio is estimated from **prior** dates only; the rolling normalization likewise excludes the current observation. This avoids leaking later prices into earlier signals. Signals indicate spread deviations, not booked trades.
+
+## Generated outputs
+
+`pairs_signal_history.csv`, `pairs_signal_summary.csv`, `pairs_trading_signals.png`, `reports/pairs_summary.md`
+
+## Quality improvements in this update
+
+Removed full-sample beta lookahead, made signal threshold and windows configurable, added signal CSV and offline adversarial tests, and corrected the prior README cointegration and trading claims.
+
+## Validation
+
+```bash
+python -m unittest discover -s tests -v
+python -m unittest discover -s gui_tests -v
+```
+
+`tests/` includes offline unit tests (where provided). These do not replace testing against a real market-data feed, real broker, or verifying full academic causal claims. See [release-quality notes](docs/release_quality.md).
+
+## Limitations and data provenance
+
+Correlation alone does not establish cointegration. Formal cointegration tests, transaction costs, dividends, hedge rebalancing, out-of-sample backtest and net P&L are NOT included; no profitability claim should be inferred. No broker execution.
+
+Project files from the original GitHub repository remain in place. Apply this update **as a merge**, not as a folder replacement. The output filenames may overwrite earlier chart snapshots after successful analysis.
 
 ## Automation
-This pipeline runs automatically every Friday at 6:00 PM UTC via GitHub Actions, ensuring the trading signals are always based on the most recent market close data.
 
-## Disclaimer
-This is an educational quantitative finance project and does not constitute financial advice.*
+The quality CI runs deterministic offline tests. The scheduled scan, if installed, uses GitHub Actions **artifacts only** and does not commit broker state or logs back to public GitHub. Schedule times are not guaranteed market-close execution and upstream data availability can vary.
+
+## Usage
+
+Educational and reproducibility purposes only. This is not a recommendation to trade or a certified production system.

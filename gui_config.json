@@ -1,0 +1,89 @@
+{
+  "title": "Pairs Signals | Relative-Value Research",
+  "subtitle": "Lagged rolling hedge regression, spread Z-scores and non-executed research signals.",
+  "commands": [
+    [
+      "{python}",
+      "pairs_trading_signals.py",
+      "--ticker1",
+      "{param:ticker1}",
+      "--ticker2",
+      "{param:ticker2}",
+      "--start",
+      "{param:start}",
+      "--end",
+      "{param:end}",
+      "--beta-window",
+      "{param:beta_window}",
+      "--z-window",
+      "{param:z_window}",
+      "--threshold",
+      "{param:threshold}"
+    ]
+  ],
+  "parameters": [
+    {
+      "name": "ticker1",
+      "type": "ticker",
+      "label": "First ticker",
+      "default": "V"
+    },
+    {
+      "name": "ticker2",
+      "type": "ticker",
+      "label": "Second ticker",
+      "default": "MA"
+    },
+    {
+      "name": "start",
+      "type": "date",
+      "label": "Historical start",
+      "default": "2023-01-01"
+    },
+    {
+      "name": "end",
+      "type": "date",
+      "label": "Exclusive end date",
+      "default": "@tomorrow"
+    },
+    {
+      "name": "beta_window",
+      "type": "integer",
+      "label": "Rolling hedge window (sessions)",
+      "default": 90,
+      "min": 20,
+      "max": 1000
+    },
+    {
+      "name": "z_window",
+      "type": "integer",
+      "label": "Rolling Z-score window (sessions)",
+      "default": 30,
+      "min": 5,
+      "max": 252
+    },
+    {
+      "name": "threshold",
+      "type": "float",
+      "label": "Signal threshold (absolute Z)",
+      "default": 2.0,
+      "min": 0.1,
+      "max": 10.0
+    }
+  ],
+  "primary": "pairs_signal_history.csv",
+  "secondary": "pairs_signal_summary.csv",
+  "markdown": "reports/pairs_summary.md",
+  "images": [
+    "pairs_trading_signals.png"
+  ],
+  "files": [
+    "pairs_signal_history.csv",
+    "pairs_signal_summary.csv",
+    "pairs_trading_signals.png",
+    "reports/pairs_summary.md"
+  ],
+  "timeout": 240,
+  "focus": "Compare two assets with a lagged rolling regression; inspect candidate spread signals after the close.",
+  "note": "Signals are research indicators only: no formal cointegration test, no trades, no profit or performance backtest. Internet access required for data."
+}
